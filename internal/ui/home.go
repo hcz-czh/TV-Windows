@@ -106,11 +106,6 @@ func (r *Root) welcome(c *ui.Context) {
 	theme := c.Theme()
 	ui.Column(c).Fill().Center().Gap(14).Children(func() {
 		ui.Text(c, "TV").FontSize(40).Bold()
-		// The app ships with no sources at all: every site it shows comes
-		// from a subscription the user pasted, so the first screen says so.
-		ui.Text(c, "一个空壳，源由你导入").FontSize(14).TextColor(theme.TextMuted)
-		ui.Text(c, "支持 TVBox、唐门等 TVBox 协议格式的 JSON 订阅").
-			FontSize(12).TextColor(theme.TextMuted).MaxLines(2).TextAlign(ui.Center)
 		ui.PrimaryButton(c, "填入订阅地址").OnClick(func() { r.router.Push("/settings") })
 		if r.app.LoadError() != nil {
 			ui.Text(c, r.app.LoadError().Error()).FontSize(12).TextColor(theme.Danger)

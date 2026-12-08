@@ -79,7 +79,14 @@ func TestBase64NoPrefixMatch(t *testing.T) {
 }
 
 // buildCBC builds the same layout Android's Decoder accepts:
-// hex("$#" + key + "#$" + hex(ct) + iv13).
+//
+//	hex("$#" + key + "#$" + raw ciphertext + iv13)
+//
+// The ciphertext is raw bytes inside the payload, and the whole payload is
+// hex-encoded once. Decoder.cbc slices the ciphertext out of the hex body
+// by character position, which is only equivalent to slicing the decoded
+// bytes when the payload is laid out this way. An earlier version of this
+// fixture hex-encoded the ciphertext too, which hid that bug.
 //
 // The IV is literally 13 characters in the body; Decoder.padEnd appends
 // three '0' to reach a 16-byte AES block, so the cipher must be built with
@@ -100,8 +107,9 @@ func buildCBC(t *testing.T, key, iv13, plain string) string {
 	buf := []byte(plain + strings.Repeat(string(rune(pad)), pad))
 	out := make([]byte, len(buf))
 	cipher.NewCBCEncrypter(block, []byte(padEnd(iv13))).CryptBlocks(out, buf)
-	ascii := "$#" + key + "#$" + hex.EncodeToString(out) + iv13
-	return hex.EncodeToString([]byte(ascii))
+	payload := append([]byte("$#"+key+"#$"), out...)
+	payload = append(payload, []byte(iv13)...)
+	return hex.EncodeToString(payload)
 }
 
 func TestCBC(t *testing.T) {
@@ -235,5 +243,28 @@ func TestPadEnd(t *testing.T) {
 	long := "0123456789abcdef01234567"
 	if got := padEnd(long); got != long {
 		t.Errorf("padEnd long = %q", got)
+	}
+}
+
+func TestCBCWithBanner(t *testing.T) {
+	// Real subscriptions open with a "//" banner, which Gson's lenient
+	// parser on Android reads as a comment. The banner must not stop the
+	// body from being parsed.
+	plain := "//作者：某某\n//仅供学习\n\n{\"sites\":[{\"key\":\"a\"}]}"
+	body := buildCBC(t, "k", "0102030405060", plain)
+	got, err := Verify("", body)
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	want := "{\"sites\":[{\"key\":\"a\"}]}"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestStripPreambleLeavesAJSONObjectAlone(t *testing.T) {
+	body := "\n\n  {\"sites\":[]}"
+	if got := stripPreamble(body); got != body {
+		t.Fatalf("preamble pass changed a clean body: %q", got)
 	}
 }

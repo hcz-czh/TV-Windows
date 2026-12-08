@@ -749,3 +749,36 @@ func (s *memoryStore) Delete(key string) error {
 func TestAdapterSatisfiesSpider(t *testing.T) {
 	var _ spider.Spider = (*jsSpider)(nil)
 }
+
+func TestRemoteSiblingResolvesProxyURL(t *testing.T) {
+	// Proxy URLs carry a second scheme inside their path; a naive path join
+	// would turn "https://" into "https:/" and the fetch would 404.
+	b := &Bundler{}
+	got, ok := b.remoteSibling(
+		"https://gh-proxy.org/https://raw.githubusercontent.com/u/r/main/js/lib/drpy2.min.js",
+		"tv:pack",
+		"./drpy-core-lite.min.js",
+	)
+	if !ok {
+		t.Fatal("remoteSibling did not resolve a relative import")
+	}
+	want := "https://gh-proxy.org/https://raw.githubusercontent.com/u/r/main/js/lib/drpy-core-lite.min.js"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRemoteSiblingLeavesPackagesAlone(t *testing.T) {
+	b := &Bundler{}
+	if _, ok := b.remoteSibling("https://host/x.js", "tv:pack", "cheerio"); ok {
+		t.Fatal("remoteSibling claimed a bare specifier")
+	}
+}
+
+func TestRemoteSiblingSkipsEmbeddedHelpers(t *testing.T) {
+	// lib/catvod.js imports ./net.js, which must come from the asset tree.
+	b := &Bundler{}
+	if _, ok := b.remoteSibling("https://host/x.js", "lib/catvod.js", "./net.js"); ok {
+		t.Fatal("remoteSibling took an embedded helper import")
+	}
+}

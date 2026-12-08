@@ -62,7 +62,28 @@ func Verify(base string, data string) (string, error) {
 		}
 		data = decoded
 	}
-	return Fix(base, data), nil
+	return Fix(base, stripPreamble(data)), nil
+}
+
+// stripPreamble drops the lines before the opening brace.
+//
+// Subscriptions routinely open with a "//" banner crediting the author, and
+// Gson's lenient parser — what Android hands these bodies to — reads a
+// comment there. encoding/json does not, so the line is dropped here
+// instead of making every caller parse leniently. A body that already
+// starts with '{' is returned untouched.
+func stripPreamble(data string) string {
+	trimmed := strings.TrimPrefix(data, "\uFEFF")
+	first := strings.IndexByte(trimmed, '{')
+	if first < 0 {
+		return data
+	}
+	// Only text that holds no brace before it can be preamble, so a body
+	// with an early brace keeps its whitespace exactly as it came.
+	if strings.TrimSpace(trimmed[:first]) == "" {
+		return data
+	}
+	return trimmed[first:]
 }
 
 // isJSONObject reports whether data is a JSON object literal: its first
@@ -159,7 +180,22 @@ func decodeCBC(body string) (string, error) {
 	key := padEnd(decoded[ks+2 : ke])
 	iv := padEnd(decoded[len(decoded)-13:])
 
-	ctHex := decoded[ke+2 : len(decoded)-13]
+	// The ciphertext is sliced from the hex body, not from the bytes it
+	// decodes to: Decoder.cbc does
+	//
+	//	data.substring(data.indexOf("2324") + 4, data.length() - 26)
+	//
+	// where data is still the hex string. "2324" is the hex of "#$", so
+	// the slice starts right after the key and stops 13 bytes (26 hex
+	// characters) before the end, leaving the IV out. Slicing the decoded
+	// bytes instead only works when the body was hex-encoded twice, which
+	// real subscriptions do not do.
+	lowered := strings.ToLower(removeSpace(body))
+	start := strings.Index(lowered, "2324")
+	if start < 0 || len(lowered) <= start+4+26 {
+		return "", fmt.Errorf("%w: cbc: body too short", ErrDecode)
+	}
+	ctHex := lowered[start+4 : len(lowered)-26]
 	ct, err := hexDecode(ctHex)
 	if err != nil {
 		return "", fmt.Errorf("%w: cbc ciphertext: %v", ErrDecode, err)

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -185,7 +186,7 @@ func (b *Bundler) bundle(specifier, source string) (string, error) {
 		Sourcemap:         api.SourceMapNone,
 		LegalComments:     api.LegalCommentsNone,
 		TreeShaking:       api.TreeShakingFalse,
-		Plugins:           []api.Plugin{b.plugin(source)},
+		Plugins:           []api.Plugin{b.plugin(specifier, source)},
 		MinifyWhitespace:  b.Minify,
 		MinifyIdentifiers: b.Minify,
 		MinifySyntax:      b.Minify,
@@ -203,7 +204,7 @@ func (b *Bundler) bundle(specifier, source string) (string, error) {
 
 // plugin resolves the runtime helpers from memory and everything else from the
 // filesystem, so relative imports inside a pack behave normally.
-func (b *Bundler) plugin(packSource string) api.Plugin {
+func (b *Bundler) plugin(specifier, packSource string) api.Plugin {
 	return api.Plugin{
 		Name: "tv",
 		Setup: func(build api.PluginBuild) {
@@ -219,10 +220,32 @@ func (b *Bundler) plugin(packSource string) api.Plugin {
 						return api.OnResolveResult{Path: args.Path, Namespace: "tv-helper"}, nil
 					}
 				}
+				// A pack served from a URL may import its siblings by
+				// relative path: drpy2.min.js pulls in
+				// ./drpy-core-lite.min.js. There is no file on disk to
+				// resolve against, so the URL is resolved and fetched, which
+				// is what Module.normalize does on Android.
+				if target, ok := b.remoteSibling(specifier, args.Importer, args.Path); ok {
+					return api.OnResolveResult{Path: target, Namespace: "tv-remote"}, nil
+				}
 				// Everything else is a real path relative to the importer;
 				// returning an empty result lets esbuild do its normal
 				// resolution.
 				return api.OnResolveResult{}, nil
+			})
+			build.OnResolve(api.OnResolveOptions{Filter: `.*`, Namespace: "tv-remote"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+				// Remote modules import each other the same way.
+				if target, ok := b.remoteSibling(specifier, args.Importer, args.Path); ok {
+					return api.OnResolveResult{Path: target, Namespace: "tv-remote"}, nil
+				}
+				return api.OnResolveResult{}, fmt.Errorf("jsruntime: cannot resolve %q from %s", args.Path, args.Importer)
+			})
+			build.OnLoad(api.OnLoadOptions{Filter: `.*`, Namespace: "tv-remote"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
+				source, err := b.read(args.Path)
+				if err != nil {
+					return api.OnLoadResult{}, err
+				}
+				return loadResult(source, api.LoaderJS)
 			})
 			build.OnResolve(api.OnResolveOptions{Filter: `.*`, Namespace: "tv-helper"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 				// A helper may import its siblings: assets://js/lib/catvod.js
@@ -291,6 +314,59 @@ func resolveHelperPath(importer, path string) (string, bool) {
 		return "", false
 	}
 	return joined, true
+}
+
+// remoteSibling resolves a relative import made by a pack served from a URL.
+//
+// importer is the module the import appeared in: the pack's own URL for the
+// first level, or the URL of the module being loaded deeper in. A bare
+// specifier is not relative and is left to the other resolvers.
+func (b *Bundler) remoteSibling(specifier, importer, name string) (string, bool) {
+	// An embedded helper imports its siblings too ("lib/catvod.js" pulls in
+	// ./net.js), and those must come from the asset tree, not the network:
+	// a fetched copy would not match the host bridge this build provides.
+	// This resolver runs before the helper one, so the case is excluded
+	// here rather than left to ordering.
+	if _, ok := lookupAsset(assetPrefix + strings.TrimPrefix(importer, assetPrefix)); ok {
+		return "", false
+	}
+	base := importer
+	if !isRemoteURL(base) {
+		if !isRemoteURL(specifier) {
+			return "", false
+		}
+		base = specifier
+	}
+	if !strings.HasPrefix(name, "./") && !strings.HasPrefix(name, "../") {
+		return "", false
+	}
+	resolved, ok := resolveURL(base, name)
+	if !ok {
+		return "", false
+	}
+	return resolved, true
+}
+
+// isRemoteURL reports whether spec is an http(s) URL.
+func isRemoteURL(spec string) bool {
+	return strings.HasPrefix(spec, "http://") || strings.HasPrefix(spec, "https://")
+}
+
+// resolveURL joins a relative reference onto base.
+//
+// A plain path join would be wrong here: proxy URLs such as
+// https://gh-proxy.org/https://host/x.js carry a second scheme inside their
+// path, and folding the "//" would turn it into "https:/host".
+func resolveURL(base, ref string) (string, bool) {
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	rel, err := url.Parse(ref)
+	if err != nil {
+		return "", false
+	}
+	return parsed.ResolveReference(rel).String(), true
 }
 
 // resolveDir is the directory esbuild resolves relative imports from. The

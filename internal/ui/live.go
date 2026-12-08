@@ -59,9 +59,6 @@ func (r *Root) live(c *ui.Context, route *ui.Route) {
 			notice(c, "这个订阅里没有直播源", theme.TextMuted)
 			return
 		}
-		ui.Text(c, "选一个直播源；它可以是一个 m3u/txt 播放列表，也可以是订阅里自带的源。").
-			FontSize(12).TextColor(theme.TextMuted)
-
 		state := &r.pages.live
 		state.list.Key = func(row int) any {
 			if row < 0 || row >= len(sub.Lives) {
