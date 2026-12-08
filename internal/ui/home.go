@@ -105,6 +105,7 @@ func (r *Root) home(c *ui.Context, route *ui.Route) {
 func (r *Root) welcome(c *ui.Context) {
 	theme := c.Theme()
 	ui.Column(c).Fill().Center().Gap(14).Children(func() {
+		ui.Image(c, logo).Width(96).Height(96)
 		ui.Text(c, "TV").FontSize(40).Bold()
 		ui.PrimaryButton(c, "填入订阅地址").OnClick(func() { r.router.Push("/settings") })
 		if r.app.LoadError() != nil {

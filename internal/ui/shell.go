@@ -54,6 +54,13 @@ func (r *Root) sidebar(c *ui.Context) {
 	page := r.router.Path()
 
 	ui.Sidebar(c, &page, func() {
+		// The mark and the app's name head the sidebar, above the pages.
+		// SidebarItem is a tree item, so the header is a plain row inside
+		// the sidebar's own scroll rather than a section of its own.
+		ui.Row(c).Padding(6, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Image(c, logo).Width(22).Height(22)
+			ui.Text(c, "TV").FontSize(15).Bold()
+		})
 		ui.SidebarSection(c, "浏览", nil, func() {
 			ui.SidebarItem(c, "/home", nil, "首页")
 			ui.SidebarItem(c, "/search", nil, "搜索")

@@ -96,6 +96,12 @@ func main() {
 			BackgroundColor: "#18181b",
 		})
 		state.Window.OnClosed(func() { state.Close() })
+		if png, err := appui.IconPNG(); err == nil {
+			// The mark goes in the title bar and the taskbar button.
+			// Losing it costs the icon, not the app, so an error here
+			// is not worth stopping for.
+			_ = state.Window.SetIcon(png)
+		}
 		appui.Restore(root, wanted)
 	})
 	if err := mygo.App.Run(); err != nil {
