@@ -5,6 +5,7 @@
 /probe.exe
 /playprobe
 /playprobe.exe
+*.exe~
 
 # Data and bundles
 /.mygo/

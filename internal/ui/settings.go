@@ -73,6 +73,7 @@ func (r *Root) settings(c *ui.Context, route *ui.Route) {
 		ui.Text(c, "说明").FontSize(14).Bold()
 		ui.Column(c).Gap(4).Children(func() {
 			notes := []string{
+				"本程序不带任何源：站点、解析、直播全部来自你导入的订阅。",
 				"支持与 TVBox / 唐门 相同格式的 JSON 订阅：sites、parses、lives、rules、headers。",
 				"JavaScript 源（.js 或 扩展名不是 csp_ 的第三方源）由内置引擎执行。",
 				"csp_ 开头的 DEX 源与 node: 源需要 Android 运行时，本程序不执行，会标注跳过的原因。",
