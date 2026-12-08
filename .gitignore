@@ -1,0 +1,15 @@
+# Build output
+/tv-windows
+/tv-windows.exe
+/probe
+/probe.exe
+/playprobe
+/playprobe.exe
+
+# Data and bundles
+/.mygo/
+/data/
+
+# Local config
+/config.json
+/config.json.tmp
